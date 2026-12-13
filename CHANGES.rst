@@ -1,5 +1,23 @@
 [file name]: CHANGES.rst
 [file content begin]
+Version 1.1.12 (13-12-2026)
+---------------------------
+
+- Необязательные метрики можно отключить в «Пороги» (галочка «Вкл») или
+  в ``xlizard.json`` (``metrics.*.enabled``). Отключённые пропадают из HTML
+  и из оценки; на отчёте перечислен список отключённых.
+- Всегда включены: CCN, CogC, LOC, Tokens, PARAM, Depth, PP, Ptr Ops, Funcs.
+- Новые пороги по умолчанию: CCN 20, LOC 100, PARAM 4, Depth 4, PP 30,
+  Ptr Ops 70, Funcs 20 (CogC 25, Tokens 500 без изменений).
+
+Version 1.1.11 (28-11-2026)
+---------------------------
+
+- Консольный режим ``xLizard-cli`` / ``xlizard-cli``: параметры ``--input``
+  (файл или папка) и ``--output`` (путь отчёта), формат html/xml, потоки.
+- ``xlizard.json`` берётся рядом с исполняемым файлом (или ``--config``).
+- В portable-сборке: ``xLizard.exe`` (GUI) и ``xLizard-cli.exe`` (консоль).
+
 Version 1.1.10 (24-11-2026)
 ---------------------------
 

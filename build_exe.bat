@@ -16,7 +16,8 @@ if errorlevel 1 goto :error
 
 echo.
 echo Done.
-echo Run:  dist\xLizard\xLizard.exe
+echo GUI:  dist\xLizard\xLizard.exe
+echo CLI:  dist\xLizard\xLizard-cli.exe --help
 echo Edit: dist\xLizard\xlizard.json
 echo.
 goto :eof

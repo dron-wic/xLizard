@@ -892,17 +892,17 @@ def html_output(result, options, *_):
     
     # Combine thresholds with new values
     full_thresholds = {
-        'cyclomatic_complexity': 15,
+        'cyclomatic_complexity': 20,
         'cognitive_complexity': 25,
-        'nloc': 80,
+        'nloc': 100,
         'comment_percentage': 0,
-        'max_block_depth': 5,
-        'pointer_operations': 100,
-        'preprocessor_directives': 40,
+        'max_block_depth': 4,
+        'pointer_operations': 70,
+        'preprocessor_directives': 30,
         'logical_operators': Config.THRESHOLDS.get('logical_operators', 50),
         'conditional_statements': Config.THRESHOLDS.get('conditional_statements', 50),
-        'parameter_count': 5,
-        'function_count': 40,
+        'parameter_count': 4,
+        'function_count': 20,
         'token_count': 500,
         'max_nesting_depth': 5,
         'length': 150,
@@ -921,6 +921,10 @@ def html_output(result, options, *_):
     soft_pcts = dict(DEFAULT_SOFT_PCT)
     soft_pcts.update(getattr(options, 'file_soft_pcts', None) or {})
     his_metrics = bool(getattr(options, 'his_metrics', False))
+    from xlizard.thresholds import active_metric_map, disabled_metric_labels
+    raw_enabled = getattr(options, 'metric_enabled', None) or {}
+    enabled = active_metric_map(raw_enabled, his_metrics)
+    disabled_labels = disabled_metric_labels(raw_enabled, his_metrics)
     quality_weights = normalize_quality_weights(
         getattr(options, 'quality_score_weights', None)
     )
@@ -930,6 +934,7 @@ def html_output(result, options, *_):
         soft_pcts,
         his_enabled=his_metrics,
         weights=quality_weights,
+        enabled=enabled,
     )
     
     # Prepare dashboard data
@@ -988,7 +993,9 @@ def html_output(result, options, *_):
             dir_complexity_stats=dir_complexity_stats,
             quality=quality,
             soft_pcts=soft_pcts,
-            his_metrics=his_metrics)
+            his_metrics=his_metrics,
+            enabled=enabled,
+            disabled_metric_labels=disabled_labels)
     print(output)
     return 0
 
@@ -2140,6 +2147,12 @@ TEMPLATE = '''<!DOCTYPE HTML PUBLIC
                             Включить: Пороги → чекбокс HIS.
                         </div>
                         {% endif %}
+                        {% if disabled_metric_labels %}
+                        <div class="quality-meta">
+                            Отключённые метрики: {{ disabled_metric_labels|join(' · ') }}.
+                            Они не показаны в таблицах и не входят в оценку.
+                        </div>
+                        {% endif %}
                         <div class="quality-meta">
                             Мягких: {{ quality.soft_count }} · Жёстких: {{ quality.hard_count }} · Функций: {{ quality.total_functions }}
                             · Доля мягк. {{ (quality.soft_func_rate * 100)|round(1) }}%
@@ -2179,11 +2192,13 @@ TEMPLATE = '''<!DOCTYPE HTML PUBLIC
                         <div class="metric-value">{{ avg_complexity|round(1) }}</div>
                         <div class="metric-label">Средняя сложность (CCN)</div>
                     </div>
+                    {% if enabled.comment_percentage %}
                     <div class="metric-card">
                         <div class="metric-icon">💬</div>
                         <div class="metric-value">{{ avg_comments|round(1) }}%</div>
                         <div class="metric-label">Средняя доля комментариев</div>
                     </div>
+                    {% endif %}
                     <div class="metric-card">
                         <div class="metric-icon">📏</div>
                         <div class="metric-value">{{ avg_depth|round(1) }}</div>
@@ -2295,20 +2310,26 @@ TEMPLATE = '''<!DOCTYPE HTML PUBLIC
                                     <span class="badge-label">ПП</span>
                                     <div class="tooltip-icon" data-tooltip="Пороги директив препроцессора: ≤{{ (thresholds.preprocessor_directives*0.5)|round }} (норма), ≤{{ thresholds.preprocessor_directives }} (внимание), >{{ thresholds.preprocessor_directives }} (превышение). Мягкое: {{ soft_pcts.preprocessor_directives|default(25)|int }}%">?</div>
                                 </div>
+                                {% if enabled.comment_percentage %}
                                 <div class="glass-badge info">
                                     <span class="badge-value">{{ file.comment_percentage|round(1) }}%</span>
                                     <span class="badge-label">Коммент.</span>
                                 </div>
+                                {% endif %}
+                                {% if enabled.logical_operators %}
                                 <div class="glass-badge {% if file.logical_operators <= thresholds.logical_operators*0.5 %}safe{% elif file.logical_operators <= thresholds.logical_operators %}warning{% else %}danger{% endif %}">
                                     <span class="badge-value">{{ file.logical_operators }}</span>
                                     <span class="badge-label">Logic</span>
                                     <div class="tooltip-icon" data-tooltip="Логические операторы && || ! по файлу. Порог: {{ thresholds.logical_operators }}. Мягкое: {{ soft_pcts.logical_operators|default(25)|int }}%">?</div>
                                 </div>
+                                {% endif %}
+                                {% if enabled.conditional_statements %}
                                 <div class="glass-badge {% if file.conditional_statements <= thresholds.conditional_statements*0.5 %}safe{% elif file.conditional_statements <= thresholds.conditional_statements %}warning{% else %}danger{% endif %}">
                                     <span class="badge-value">{{ file.conditional_statements }}</span>
                                     <span class="badge-label">Cond</span>
                                     <div class="tooltip-icon" data-tooltip="Условные операторы (if/for/while/…) по файлу. Порог: {{ thresholds.conditional_statements }}. Мягкое: {{ soft_pcts.conditional_statements|default(25)|int }}%">?</div>
                                 </div>
+                                {% endif %}
                                 <div class="glass-badge info">
                                     <span class="badge-value">{{ file.lines_of_code }}</span>
                                     <span class="badge-label">LOC</span>
@@ -2335,12 +2356,14 @@ TEMPLATE = '''<!DOCTYPE HTML PUBLIC
                                         <th>Глубина</th>
                                         <th>Указатели</th>
                                         <th>ПП</th>
-                                        <th>Logic</th>
-                                        <th>Cond</th>
+                                        {% if enabled.logical_operators %}<th>Logic</th>{% endif %}
+                                        {% if enabled.conditional_statements %}<th>Cond</th>{% endif %}
                                         <th>LOC</th>
+                                        {% if enabled.comment_percentage %}
                                         <th>Коммент.</th>
-                                        <th>Всего строк</th>
                                         <th>Коммент. %</th>
+                                        {% endif %}
+                                        <th>Всего строк</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -2354,12 +2377,18 @@ TEMPLATE = '''<!DOCTYPE HTML PUBLIC
                                         <td class="{% if file.max_block_depth > thresholds.max_block_depth %}metric-value-high{% else %}metric-value-low{% endif %}">{{ file.max_block_depth }}</td>
                                         <td class="{% if file.pointer_operations > thresholds.pointer_operations %}metric-value-high{% else %}metric-value-low{% endif %}">{{ file.pointer_operations }}</td>
                                         <td class="{% if file.preprocessor_directives > thresholds.preprocessor_directives %}metric-value-high{% else %}metric-value-low{% endif %}">{{ file.preprocessor_directives }}</td>
+                                        {% if enabled.logical_operators %}
                                         <td class="{% if file.logical_operators > thresholds.logical_operators %}metric-value-high{% else %}metric-value-low{% endif %}">{{ file.logical_operators }}</td>
+                                        {% endif %}
+                                        {% if enabled.conditional_statements %}
                                         <td class="{% if file.conditional_statements > thresholds.conditional_statements %}metric-value-high{% else %}metric-value-low{% endif %}">{{ file.conditional_statements }}</td>
+                                        {% endif %}
                                         <td class="metric-value-low">{{ file.lines_of_code }}</td>
+                                        {% if enabled.comment_percentage %}
                                         <td class="metric-value-low">{{ file.comment_lines }}</td>
-                                        <td class="metric-value-low">{{ file.total_lines }}</td>
                                         <td class="metric-value-low">{{ file.comment_percentage|round(1) }}%</td>
+                                        {% endif %}
+                                        <td class="metric-value-low">{{ file.total_lines }}</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -2380,26 +2409,38 @@ TEMPLATE = '''<!DOCTYPE HTML PUBLIC
                                         <th>
                                             Строки кода (NLOC) <div class="tooltip-icon" data-tooltip="Строки кода без комментариев. Порог: {{ thresholds.nloc }}. Мягкое: {{ soft_pcts.nloc|default(25)|int }}%">?</div>
                                         </th>
+                                        {% if enabled.length %}
                                         <th>
                                             Длина (Length) <div class="tooltip-icon" data-tooltip="Строки исходника от начала до конца функции. Порог: {{ thresholds.length|default(150) }}. Мягкое: {{ soft_pcts.length|default(25)|int }}%">?</div>
                                         </th>
+                                        {% endif %}
                                         <th>
                                             Токены (Tokens) <div class="tooltip-icon" data-tooltip="Число токенов. Порог: {{ thresholds.token_count }}. Мягкое: {{ soft_pcts.token_count|default(25)|int }}%">?</div>
                                         </th>
                                         <th>
                                             Параметры (PARAM) <div class="tooltip-icon" data-tooltip="Число параметров. Порог: {{ thresholds.parameter_count }}. Мягкое: {{ soft_pcts.parameter_count|default(25)|int }}%">?</div>
                                         </th>
+                                        {% if enabled.max_nesting_depth %}
                                         <th>
                                             Вложенность (ND) <div class="tooltip-icon" data-tooltip="Глубина вложенности управляющих конструкций. Порог: {{ thresholds.max_nesting_depth|default(5) }}. Мягкое: {{ soft_pcts.max_nesting_depth|default(25)|int }}%">?</div>
                                         </th>
+                                        {% endif %}
                                         <th>
                                             Глубина блоков <div class="tooltip-icon" data-tooltip="Максимальная глубина блоков { }. Порог: {{ thresholds.max_block_depth }}. Мягкое: {{ soft_pcts.max_block_depth|default(25)|int }}%">?</div>
                                         </th>
-                                        {% if his_metrics %}
+                                        {% if his_metrics and enabled.goto_count %}
                                         <th>GOTO <div class="tooltip-icon" data-tooltip="HIS GOTO. Порог: {{ thresholds.goto_count|default(0) }}. Мягкое: {{ soft_pcts.goto_count|default(1)|int }}%">?</div></th>
+                                        {% endif %}
+                                        {% if his_metrics and enabled.return_count %}
                                         <th>RETURN <div class="tooltip-icon" data-tooltip="HIS RETURN. Порог: {{ thresholds.return_count|default(1) }}. Мягкое: {{ soft_pcts.return_count|default(1)|int }}%">?</div></th>
+                                        {% endif %}
+                                        {% if his_metrics and enabled.path_count %}
                                         <th>PATH <div class="tooltip-icon" data-tooltip="HIS PATH (оценка). Порог: {{ thresholds.path_count|default(80) }}. Мягкое: {{ soft_pcts.path_count|default(25)|int }}%">?</div></th>
+                                        {% endif %}
+                                        {% if his_metrics and enabled.calls %}
                                         <th>CALLS <div class="tooltip-icon" data-tooltip="HIS CALLS. Порог: {{ thresholds.calls|default(7) }}. Мягкое: {{ soft_pcts.calls|default(25)|int }}%">?</div></th>
+                                        {% endif %}
+                                        {% if his_metrics and enabled.calling %}
                                         <th>CALLING <div class="tooltip-icon" data-tooltip="HIS CALLING. Порог: {{ thresholds.calling|default(5) }}. Мягкое: {{ soft_pcts.calling|default(25)|int }}%">?</div></th>
                                         {% endif %}
                                         <th>
@@ -2430,34 +2471,46 @@ TEMPLATE = '''<!DOCTYPE HTML PUBLIC
                                         <td class="{% if func.in_disable_block or func.has_complex_preprocessor or not func.balanced_blocks %}metric-value-warning{% elif func.nloc > thresholds.nloc %}metric-value-high{% else %}metric-value-low{% endif %}">
                                             {{ func.nloc }}
                                         </td>
+                                        {% if enabled.length %}
                                         <td class="{% if func.in_disable_block or func.has_complex_preprocessor or not func.balanced_blocks %}metric-value-warning{% elif (func.length|default(0)) > (thresholds.length|default(150)) %}metric-value-high{% else %}metric-value-low{% endif %}">
                                             {{ func.length|default(0) }}
                                         </td>
+                                        {% endif %}
                                         <td class="{% if func.in_disable_block or func.has_complex_preprocessor or not func.balanced_blocks %}metric-value-warning{% elif func.token_count > thresholds.token_count %}metric-value-high{% else %}metric-value-low{% endif %}">
                                             {{ func.token_count }}
                                         </td>
                                         <td class="{% if func.in_disable_block or func.has_complex_preprocessor or not func.balanced_blocks %}metric-value-warning{% elif func.parameter_count > thresholds.parameter_count %}metric-value-high{% else %}metric-value-low{% endif %}">
                                             {{ func.parameter_count }}
                                         </td>
+                                        {% if enabled.max_nesting_depth %}
                                         <td class="{% if func.in_disable_block or func.has_complex_preprocessor or not func.balanced_blocks %}metric-value-warning{% elif (func.max_nesting_depth|default(0)) > (thresholds.max_nesting_depth|default(5)) %}metric-value-high{% else %}metric-value-low{% endif %}">
                                             {{ func.max_nesting_depth|default(0) }}
                                         </td>
+                                        {% endif %}
                                         <td class="{% if func.in_disable_block or func.has_complex_preprocessor or not func.balanced_blocks %}metric-value-warning{% elif func.max_depth > thresholds.max_block_depth %}metric-value-high{% else %}metric-value-low{% endif %}">
                                             {{ func.max_depth }}
                                         </td>
-                                        {% if his_metrics %}
+                                        {% if his_metrics and enabled.goto_count %}
                                         <td class="{% if func.in_disable_block or func.has_complex_preprocessor or not func.balanced_blocks %}metric-value-warning{% elif (func.goto_count|default(0)) > (thresholds.goto_count|default(0)) %}metric-value-high{% else %}metric-value-low{% endif %}">
                                             {{ func.goto_count|default(0) }}
                                         </td>
+                                        {% endif %}
+                                        {% if his_metrics and enabled.return_count %}
                                         <td class="{% if func.in_disable_block or func.has_complex_preprocessor or not func.balanced_blocks %}metric-value-warning{% elif (func.return_count|default(0)) > (thresholds.return_count|default(1)) %}metric-value-high{% else %}metric-value-low{% endif %}">
                                             {{ func.return_count|default(0) }}
                                         </td>
+                                        {% endif %}
+                                        {% if his_metrics and enabled.path_count %}
                                         <td class="{% if func.in_disable_block or func.has_complex_preprocessor or not func.balanced_blocks %}metric-value-warning{% elif (func.path_count|default(1)) > (thresholds.path_count|default(80)) %}metric-value-high{% else %}metric-value-low{% endif %}">
                                             {{ func.path_count|default(1) }}
                                         </td>
+                                        {% endif %}
+                                        {% if his_metrics and enabled.calls %}
                                         <td class="{% if func.in_disable_block or func.has_complex_preprocessor or not func.balanced_blocks %}metric-value-warning{% elif (func.calls|default(0)) > (thresholds.calls|default(7)) %}metric-value-high{% else %}metric-value-low{% endif %}">
                                             {{ func.calls|default(0) }}
                                         </td>
+                                        {% endif %}
+                                        {% if his_metrics and enabled.calling %}
                                         <td class="{% if func.in_disable_block or func.has_complex_preprocessor or not func.balanced_blocks %}metric-value-warning{% elif (func.calling|default(0)) > (thresholds.calling|default(5)) %}metric-value-high{% else %}metric-value-low{% endif %}">
                                             {{ func.calling|default(0) }}
                                         </td>

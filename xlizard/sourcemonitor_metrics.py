@@ -47,9 +47,9 @@ class Config:
     
     THRESHOLDS = {
         'comment_percentage': 0,  # Не учитываем threshold
-        'max_block_depth': 5,
-        'pointer_operations': 100,
-        'preprocessor_directives': 40,
+        'max_block_depth': 4,
+        'pointer_operations': 70,
+        'preprocessor_directives': 30,
         'logical_operators': 50,
         'conditional_statements': 50,
     }

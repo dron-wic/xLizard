@@ -42,6 +42,7 @@ from xlizard.thresholds import (
     METRIC_HELP,
     METRIC_LABELS,
     METRIC_ORDER,
+    REQUIRED_METRIC_KEYS,
     config_path,
     load_app_config,
     metrics_about_tabs,
@@ -232,9 +233,12 @@ class XLizardApp:
         self.his_metrics = bool(cfg.get("his_metrics", DEFAULT_HIS_METRICS))
         self.his_metrics_var = BooleanVar(value=self.his_metrics)
         self.quality_weights = dict(cfg.get("quality_score") or DEFAULT_QUALITY_SCORE)
+        self.metric_enabled = dict(cfg.get("metric_enabled") or {})
         self.threshold_vars: dict[str, IntVar] = {}
         self.soft_pct_vars: dict[str, IntVar] = {}
+        self.metric_enabled_vars: dict[str, BooleanVar] = {}
         self.quality_weight_vars: dict[str, IntVar] = {}
+        self._metric_spinboxes: dict[str, list] = {}
         self._his_spinboxes: list = []
         for key in METRIC_ORDER:
             self.threshold_vars[key] = IntVar(
@@ -243,6 +247,10 @@ class XLizardApp:
             self.soft_pct_vars[key] = IntVar(
                 value=int(self.soft_pcts.get(key, DEFAULT_SOFT_PCT[key]))
             )
+            if key not in REQUIRED_METRIC_KEYS:
+                self.metric_enabled_vars[key] = BooleanVar(
+                    value=bool(self.metric_enabled.get(key, True))
+                )
         for key in QUALITY_WEIGHT_ORDER:
             self.quality_weight_vars[key] = IntVar(
                 value=int(
@@ -273,6 +281,7 @@ class XLizardApp:
                 theme=self.theme_name,
                 his_metrics=bool(self.his_metrics_var.get()),
                 quality_score=self._current_quality_weights(),
+                metric_enabled=self._current_metric_enabled(),
             )
         except OSError:
             pass
@@ -686,6 +695,7 @@ class XLizardApp:
         self.his_metrics = bool(cfg.get("his_metrics", DEFAULT_HIS_METRICS))
         self.his_metrics_var.set(self.his_metrics)
         self.quality_weights = dict(cfg.get("quality_score") or DEFAULT_QUALITY_SCORE)
+        self.metric_enabled = dict(cfg.get("metric_enabled") or {})
         for key in METRIC_ORDER:
             self.threshold_vars[key].set(
                 int(self.thresholds.get(key, DEFAULT_THRESHOLDS[key]))
@@ -693,6 +703,8 @@ class XLizardApp:
             self.soft_pct_vars[key].set(
                 int(self.soft_pcts.get(key, DEFAULT_SOFT_PCT[key]))
             )
+            if key in self.metric_enabled_vars:
+                self.metric_enabled_vars[key].set(bool(self.metric_enabled.get(key, True)))
         for key in QUALITY_WEIGHT_ORDER:
             self.quality_weight_vars[key].set(
                 int(
@@ -731,11 +743,23 @@ class XLizardApp:
                 values[key] = int(DEFAULT_QUALITY_SCORE[key])
         return values
 
+    def _current_metric_enabled(self) -> dict:
+        values = {key: True for key in METRIC_ORDER}
+        for key, var in self.metric_enabled_vars.items():
+            try:
+                values[key] = bool(var.get())
+            except (TypeError, ValueError):
+                values[key] = True
+        for key in REQUIRED_METRIC_KEYS:
+            values[key] = True
+        return values
+
     def _persist_thresholds(self) -> dict:
         thr = self._current_thresholds()
         soft = self._current_soft_pcts()
         his = bool(self.his_metrics_var.get())
         quality = self._current_quality_weights()
+        enabled = self._current_metric_enabled()
         try:
             write_app_config(
                 self.config_file,
@@ -744,6 +768,7 @@ class XLizardApp:
                 theme=self.theme_name,
                 his_metrics=his,
                 quality_score=quality,
+                metric_enabled=enabled,
             )
         except OSError:
             pass
@@ -751,15 +776,24 @@ class XLizardApp:
         self.soft_pcts = soft
         self.his_metrics = his
         self.quality_weights = quality
+        self.metric_enabled = enabled
         return thr
 
     def _sync_his_spinbox_state(self):
-        state = "normal" if self.his_metrics_var.get() else "disabled"
-        for widget in self._his_spinboxes:
-            try:
-                widget.configure(state=state)
-            except Exception:
-                pass
+        his_on = bool(self.his_metrics_var.get())
+        for key, widgets in self._metric_spinboxes.items():
+            if key in REQUIRED_METRIC_KEYS:
+                state = "normal"
+            elif key in HIS_METRIC_SET:
+                on = his_on and bool(self.metric_enabled_vars[key].get())
+                state = "normal" if on else "disabled"
+            else:
+                state = "normal" if bool(self.metric_enabled_vars[key].get()) else "disabled"
+            for widget in widgets:
+                try:
+                    widget.configure(state=state)
+                except Exception:
+                    pass
 
     def _pick_file(self):
         path = filedialog.askopenfilename(
@@ -852,6 +886,7 @@ class XLizardApp:
                 theme=self.theme_name,
                 his_metrics=bool(self.his_metrics_var.get()),
                 quality_score=self._current_quality_weights(),
+                metric_enabled=self._current_metric_enabled(),
             )
         try:
             os.startfile(str(path))
@@ -877,7 +912,7 @@ class XLizardApp:
         ttk.Label(outer, text="Пороги метрик", style="Title.TLabel").pack(anchor="w")
         ttk.Label(
             outer,
-            text="Лимит — превышение при значении выше. Мягкое % — зона незначительного превышения для оценки.",
+            text="Лимит — превышение при значении выше. Галочка «Вкл» отключает необязательную метрику (пропадает из HTML и из оценки). CCN, CogC, LOC, Tokens, PARAM, Depth, PP, указатели и число функций всегда включены.",
             style="Subtitle.TLabel",
         ).pack(anchor="w", pady=(2, 4))
         ttk.Label(outer, text=str(self.config_file), style="Muted.TLabel").pack(anchor="w", pady=(0, 6))
@@ -931,14 +966,24 @@ class XLizardApp:
 
         header = ttk.Frame(card, style="Card.TFrame")
         header.pack(fill="x", padx=6, pady=(6, 2))
+        ttk.Label(header, text="", style="Card.TLabel", width=4).pack(side="left")
         ttk.Label(header, text="Метрика", style="Card.TLabel", width=36).pack(side="left")
         ttk.Label(header, text="Лимит", style="Card.TLabel", width=8).pack(side="left")
         ttk.Label(header, text="Мягкое, %", style="Card.TLabel", width=10).pack(side="left")
 
+        self._metric_spinboxes = {}
         self._his_spinboxes = []
         for key in METRIC_ORDER:
             row = ttk.Frame(card, style="Card.TFrame")
             row.pack(fill="x", padx=6, pady=1)
+            if key in REQUIRED_METRIC_KEYS:
+                ttk.Label(row, text="●", width=3).pack(side="left")
+            else:
+                ttk.Checkbutton(
+                    row,
+                    variable=self.metric_enabled_vars[key],
+                    command=self._sync_his_spinbox_state,
+                ).pack(side="left")
             label = ttk.Label(
                 row,
                 text=METRIC_LABELS[key],
@@ -971,6 +1016,7 @@ class XLizardApp:
                 width=8,
             )
             soft.pack(side="left")
+            self._metric_spinboxes[key] = [lim, soft]
             if key in HIS_METRIC_SET:
                 self._his_spinboxes.extend([lim, soft])
 

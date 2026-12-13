@@ -13,6 +13,7 @@ from xlizard.thresholds import (
     DISABLE_GATE_WHEN_LIMIT_ZERO,
     HIS_METRIC_KEYS,
     METRIC_LABELS,
+    REQUIRED_METRIC_KEYS,
 )
 
 # Metrics scored on each active function
@@ -178,6 +179,7 @@ def compute_quality_score(
     *,
     his_enabled: bool = False,
     weights: Optional[Mapping[str, float]] = None,
+    enabled: Optional[Mapping[str, bool]] = None,
 ) -> Dict[str, Any]:
     """
     Compute 0–100 quality score for an analyzed project.
@@ -193,9 +195,20 @@ def compute_quality_score(
         soft.update(soft_pcts)
     w = normalize_quality_weights(weights)
 
-    func_metrics = list(FUNCTION_METRICS)
+    def _included(metric: str) -> bool:
+        if metric in REQUIRED_METRIC_KEYS:
+            return True
+        if metric in HIS_FUNCTION_METRICS and not his_enabled:
+            return False
+        if enabled is None:
+            return True
+        return bool(enabled.get(metric, True))
+
+    func_metrics = [metric for metric in FUNCTION_METRICS if _included(metric)]
     if his_enabled:
-        func_metrics.extend(HIS_FUNCTION_METRICS)
+        func_metrics.extend(
+            metric for metric in HIS_FUNCTION_METRICS if _included(metric)
+        )
 
     soft_by_metric: MutableMapping[str, int] = defaultdict(int)
     hard_by_metric: MutableMapping[str, int] = defaultdict(int)
@@ -240,6 +253,8 @@ def compute_quality_score(
                 soft_func_hits += 1
 
         for metric in FILE_METRICS:
+            if not _included(metric):
+                continue
             field = _FILE_FIELD[metric]
             if metric == "function_count":
                 value = _as_number(source_file.get(field))

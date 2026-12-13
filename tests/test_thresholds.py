@@ -71,6 +71,7 @@ def test_write_json_roundtrip(tmp_path):
         theme="light",
         his_metrics=True,
         quality_score={"soft_func_weight": 20, "hard_func_weight": 50},
+        metric_enabled={"length": False, "cyclomatic_complexity": False},
     )
     raw = json.loads(path.read_text(encoding="utf-8"))
     assert raw["metrics"]["cyclomatic_complexity"]["limit"] == 33
@@ -79,6 +80,8 @@ def test_write_json_roundtrip(tmp_path):
     assert raw["features"]["his_metrics"] is True
     assert raw["quality_score"]["soft_func_weight"] == 20
     assert raw["quality_score"]["hard_func_weight"] == 50
+    assert raw["metrics"]["length"]["enabled"] is False
+    assert raw["metrics"]["cyclomatic_complexity"]["enabled"] is True
     for key in HIS_METRIC_KEYS:
         assert key in raw["metrics"]
 

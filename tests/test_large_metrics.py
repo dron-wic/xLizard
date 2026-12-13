@@ -246,7 +246,7 @@ def test_html_his_on_large_suite(large_dir, tmp_path, monkeypatch):
     assert "Суммарная оценка качества" in text
     assert "Длина (Length)" in text
     assert "Мягкое:" in text
-    assert "Порог: 15.0. Мягкое: 25%" in text or "Порог: 15. Мягкое: 25%" in text
+    assert "Порог: 20.0. Мягкое: 25%" in text or "Порог: 20. Мягкое: 25%" in text
     assert "HIS вкл" in text or "HIS вкл." in text
     assert "HIS GOTO" in text or ">GOTO<" in text
     assert "CALLING" in text

@@ -1049,6 +1049,7 @@ def parse_args(argv):
         opt.file_soft_pcts.update(file_soft_pcts)
         opt.his_metrics = his_metrics
         opt.ui_theme = app_cfg.get("theme", "dark")
+        opt.metric_enabled = dict(app_cfg.get("metric_enabled") or {})
         from .quality_score import normalize_quality_weights
         opt.quality_score_weights = normalize_quality_weights(
             app_cfg.get("quality_score")
@@ -1059,6 +1060,7 @@ def parse_args(argv):
         from .thresholds import DEFAULT_SOFT_PCT as _SOFT
         opt.file_soft_pcts = dict(_SOFT)
         opt.his_metrics = False
+        opt.metric_enabled = {}
         from .quality_score import DEFAULT_QUALITY_WEIGHTS as _QW
         opt.quality_score_weights = dict(_QW)
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "xlizard"
-version = "1.1.10"
+version = "1.1.12"
 description = "Extended Lizard with additional static code analysis features"
 readme = "README.md"
 authors = [
@@ -26,6 +26,7 @@ dev = ["pytest>=7.0", "pyinstaller>=6.0"]
 [project.scripts]
 xlizard = "xlizard.xlizard:main"
 xlizard-gui = "xlizard.gui:main"
+xlizard-cli = "xlizard.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["xlizard*"]

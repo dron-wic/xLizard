@@ -54,9 +54,9 @@ def test_clean_project_is_norma():
 
 
 def test_soft_ccn_exceedance_with_default_band():
-    # limit 15, soft 25% → up to 18.75 is soft; 18 is soft
+    # limit 20, soft 25% → up to 25 is soft; 24 is soft
     result = compute_quality_score(
-        [_file(functions=[_func(cyclomatic_complexity=18)])],
+        [_file(functions=[_func(cyclomatic_complexity=24)])],
         DEFAULT_THRESHOLDS,
         DEFAULT_SOFT_PCT,
     )
@@ -69,9 +69,9 @@ def test_soft_ccn_exceedance_with_default_band():
 
 def test_hard_ccn_when_soft_pct_tight():
     soft = dict(DEFAULT_SOFT_PCT)
-    soft["cyclomatic_complexity"] = 5  # 15 * 1.05 = 15.75 → 18 is hard
+    soft["cyclomatic_complexity"] = 5  # 20 * 1.05 = 21 → 24 is hard
     result = compute_quality_score(
-        [_file(functions=[_func(cyclomatic_complexity=18)])],
+        [_file(functions=[_func(cyclomatic_complexity=24)])],
         DEFAULT_THRESHOLDS,
         soft,
     )
@@ -104,6 +104,31 @@ def test_his_goto_ignored_when_disabled():
     assert result["score"] == 100
 
 
+def test_disabled_length_is_not_scored():
+    files = [_file(functions=[_func(length=10000)])]
+    scored = compute_quality_score(
+        files, DEFAULT_THRESHOLDS, DEFAULT_SOFT_PCT, enabled={"length": True}
+    )
+    ignored = compute_quality_score(
+        files, DEFAULT_THRESHOLDS, DEFAULT_SOFT_PCT, enabled={"length": False}
+    )
+    assert scored["score"] < 100
+    assert ignored["score"] == 100
+    assert ignored["hard_by_metric"].get("length", 0) == 0
+
+
+def test_required_ccn_stays_scored_when_marked_off():
+    files = [_file(functions=[_func(cyclomatic_complexity=80)])]
+    result = compute_quality_score(
+        files,
+        DEFAULT_THRESHOLDS,
+        DEFAULT_SOFT_PCT,
+        enabled={"cyclomatic_complexity": False},
+    )
+    assert result["score"] < 100
+    assert result["hard_by_metric"].get("cyclomatic_complexity", 0) == 1
+
+
 def test_his_goto_hard_when_enabled():
     result = compute_quality_score(
         [_file(functions=[_func(goto_count=1)])],
@@ -127,7 +152,7 @@ def test_formula_text_contains_weights():
 
 
 def test_custom_weights_change_score():
-    files = [_file(functions=[_func(cyclomatic_complexity=18)])]
+    files = [_file(functions=[_func(cyclomatic_complexity=30)])]
     mild = compute_quality_score(
         files,
         DEFAULT_THRESHOLDS,

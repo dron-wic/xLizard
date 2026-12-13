@@ -1,6 +1,6 @@
 # xLizard - Extended Metric Analyzer
 
-![Version](https://img.shields.io/badge/version-1.1.10-blue.svg)
+![Version](https://img.shields.io/badge/version-1.1.12-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-red.svg)
 ![Platform](https://img.shields.io/badge/platform-Windows-lightgrey.svg)
 ![Python](https://img.shields.io/badge/python-3.8%2B-green.svg)
@@ -83,13 +83,15 @@ xLizard основан на [Lizard](https://github.com/terryyin/lizard) (Terry 
 
 `comment_percentage` в оценку **не** входит; при `limit = 0` для неё проверка отключена и в других местах.
 
+Необязательные метрики (ND, Length, Logic, Cond, комментарии и пакет HIS) можно выключить в **«Пороги»**. Выключенная метрика не показывается в HTML и не участвует в балле. На отчёте есть список отключённых. CCN, CogC, LOC, Tokens, PARAM, Depth, PP, Ptr Ops и Funcs отключить нельзя.
+
 #### Мягкое и жёсткое превышение
 
 Для каждой пары «значение / limit / soft_pct»:
 
 1. `value ≤ limit` — норма (штрафа нет).
 2. `value > limit`, но превышение не больше `soft_pct` % от limit — **мягкое**  
-   (пример: CCN limit=15, soft_pct=25 → мягкая зона до **18.75**, т.е. 16…18 мягкие).
+   (пример: CCN limit=20, soft_pct=25 → мягкая зона до **25**, т.е. 21…25 мягкие).
 3. Сильнее мягкой зоны — **жёсткое**.
 4. Особый случай **limit = 0** (GOTO): любое значение > 0 — сразу **жёсткое** (мягкой зоны нет).
 5. Метрики из `DISABLE_GATE_WHEN_LIMIT_ZERO` при `limit ≤ 0` полностью игнорируются.
@@ -145,8 +147,11 @@ statements, exits, goto, fan-in/out (`-Eio`), pathcount, returncount, duplicates
 Все настройки рядом с `xLizard.exe` (или в CWD при запуске из исходников):
 
 - пороги и `soft_pct` по метрикам;
+- флаг `enabled` у необязательных метрик (`false` — скрыть в HTML и не учитывать в оценке);
 - тема UI (`theme`: `dark` / `light`);
 - флаг HIS (`features.his_metrics`).
+
+Всегда включены и не отключаются: CCN (20), CogC (25), LOC (100), Tokens (500), PARAM (4), Depth (4), PP (30), Ptr Ops (70), Funcs (20).
 
 Редактирование: окно **«Пороги»**, кнопка **xlizard.json**, или вручную. При первом запуске без JSON возможна миграция со старых `thresholds.txt` / `ui_theme.txt`.
 
@@ -160,8 +165,8 @@ statements, exits, goto, fan-in/out (`-Eio`), pathcount, returncount, duplicates
   "theme": "dark",
   "features": { "his_metrics": false },
   "metrics": {
-    "cyclomatic_complexity": { "limit": 15, "soft_pct": 25 },
-    "length": { "limit": 150, "soft_pct": 25 }
+    "cyclomatic_complexity": { "limit": 20, "soft_pct": 25, "enabled": true },
+    "length": { "limit": 150, "soft_pct": 25, "enabled": true }
   }
 }
 ```
@@ -203,11 +208,38 @@ python -m xlizard.gui
 build_exe.bat
 ```
 
-Результат: `dist\xLizard\xLizard.exe` и рядом `xlizard.json`.
+Результат: `dist\xLizard\xLizard.exe` (GUI), `dist\xLizard\xLizard-cli.exe` (консоль) и рядом `xlizard.json`.
 
-Скопируйте всю папку `dist\xLizard\` на другой ПК. Настройки — в `xlizard.json` (или через GUI «Пороги»).
+Скопируйте всю папку `dist\xLizard\` на другой ПК. Настройки — в `xlizard.json` рядом с exe (или через GUI «Пороги»).
 
-### CLI
+### Консоль (рекомендуемый CLI)
+
+Параметры задают вход (файл/папка) и путь сохранения отчёта. `xlizard.json` — **рядом с исполняемым файлом** (или `--config`).
+
+```bat
+xLizard-cli.exe --help
+xLizard-cli.exe --input "D:\src\project" --output "D:\out\report.html"
+xLizard-cli.exe -i board.c -o report.html --threads 4
+xLizard-cli.exe -i .\drivers -o .\report.xml --format xml
+```
+
+Из исходников / pip:
+
+```bash
+xlizard-cli --input <path> --output <report.html>
+python -m xlizard.cli -i <path> -o <report.html>
+```
+
+| Параметр | Смысл |
+|----------|--------|
+| `-i` / `--input` | Файл или папка с исходниками |
+| `-o` / `--output` | Путь сохранения отчёта |
+| `-f` / `--format` | `html` или `xml` (по умолчанию по расширению `-o`) |
+| `-t` / `--threads` | Число потоков |
+| `-c` / `--config` | Путь к `xlizard.json` (иначе рядом с exe) |
+| `--open` | Открыть HTML в браузере после успеха |
+
+### Расширенный CLI (lizard-совместимый)
 
 ```bash
 xlizard --html -Ecognitive -End <path> -o <path>\<file_name>.html
@@ -215,7 +247,7 @@ xlizard -Ecognitive --CogC 15 <path>
 xlizard --xml <path> -o <path>\<file_name>.xml
 ```
 
-Флаг HIS и пороги читаются из `xlizard.json` в CWD / рядом с exe.
+Флаг HIS и пороги читаются из `xlizard.json` рядом с exe / в CWD.
 
 Возможности HTML-отчёта: суммарная оценка качества, колонка Length, подсказки с soft %, диаграммы, heatmap по директориям, поиск, топ функций, пороги, колонки HIS (если включены), тёмная/светлая тема.
 

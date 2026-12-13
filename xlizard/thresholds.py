@@ -20,20 +20,20 @@ CONFIG_VERSION = 1
 # Canonical metric keys used in options.thresholds / HTML
 # Baselines tuned for quality C (NIST/HIS/Sonar + p90–p95 of musl/cJSON/redis).
 DEFAULT_THRESHOLDS: Dict[str, float] = {
-    "cyclomatic_complexity": 15,  # NIST soft / lizard; HIS uses 10
-    "cognitive_complexity": 25,  # SonarSource default for C/C++
-    "max_nesting_depth": 5,  # HIS LEVEL ≤4; empiric p95 ≈4
-    "nloc": 80,  # empiric p95 ≈64 on reference C
-    "token_count": 500,  # ≈ empiric p95
-    "parameter_count": 5,  # HIS PARAM max
-    "length": 150,  # empiric ~p97; old 1000 barely ever fired
-    "comment_percentage": 0,  # 0 disables “too few comments” gate
-    "max_block_depth": 5,  # file brace depth; empiric p95 ≈5
-    "pointer_operations": 100,  # file-level soft gate
-    "preprocessor_directives": 40,  # empiric p95
-    "logical_operators": 50,  # file totals; old 10 flagged almost all modules
-    "conditional_statements": 50,  # file totals; old 8 was unrealistically tight
-    "function_count": 40,  # soft modularity gate (musl tiny, redis larger)
+    "cyclomatic_complexity": 20,  # always on
+    "cognitive_complexity": 25,  # SonarSource default for C/C++; always on
+    "max_nesting_depth": 5,  # optional; HIS LEVEL ≤4
+    "nloc": 100,  # LOC, always on
+    "token_count": 500,  # always on
+    "parameter_count": 4,  # always on
+    "length": 150,  # optional
+    "comment_percentage": 0,  # optional; 0 disables “too few comments” gate
+    "max_block_depth": 4,  # DEPTH, always on
+    "pointer_operations": 70,  # PTR OPS, always on
+    "preprocessor_directives": 30,  # PP DIR, always on
+    "logical_operators": 50,  # optional
+    "conditional_statements": 50,  # optional
+    "function_count": 20,  # FUNCS, always on
     # HIS pack (optional; gated by features.his_metrics)
     "goto_count": 0,  # HIS GOTO ≤ 0
     "return_count": 1,  # HIS RETURN ≤ 1
@@ -49,6 +49,19 @@ HIS_METRIC_KEYS = (
     "path_count",
     "calls",
     "calling",
+)
+
+# Always shown and always included in the quality score (cannot be switched off).
+REQUIRED_METRIC_KEYS = (
+    "cyclomatic_complexity",
+    "cognitive_complexity",
+    "nloc",
+    "token_count",
+    "parameter_count",
+    "max_block_depth",
+    "preprocessor_directives",
+    "pointer_operations",
+    "function_count",
 )
 
 # Limit 0 disables the gate (not “max allowed 0”)
@@ -296,10 +309,12 @@ Initiative Software (автопром / ISO 26262 контекст).
 • Эмпирика xLizard по musl, cJSON, redis/src (~7 тыс. функций):
   ориентиры около p90–p95 «здорового» кода.
 
-Текущие defaults
-• CCN = 15, CogC = 25, ND = 5, NLOC = 80, Tokens = 500,
-  PARAM = 5, Length = 150, Depth = 5, Ptr Ops = 100, PP = 40,
-  Logic = 50, Cond = 50, Funcs = 40, Comments % = 0.
+Текущие defaults (всегда включены: CCN, CogC, LOC, Tokens, PARAM,
+Depth, PP, Ptr Ops, Funcs). Остальные метрики можно отключить
+в «Пороги» — тогда они пропадают из HTML и из оценки.
+• CCN = 20, CogC = 25, ND = 5, LOC = 100, Tokens = 500,
+  PARAM = 4, Length = 150, Depth = 4, Ptr Ops = 70, PP = 30,
+  Logic = 50, Cond = 50, Funcs = 20, Comments % = 0.
 
 Для жёсткого MCU / MISRA / HIS профиля часто снижают:
 CCN=10, ND=4, PARAM=5, NLOC≈50.
@@ -335,7 +350,7 @@ catch, тернарный ?:, а также && и || в условиях.
 CCN отвечает «сколько путей тестировать», CogC — «насколько
 тяжело читать вложенность».
 
-Базовый порог: 15 (NIST soft / lizard; HIS часто 10).
+Базовый порог: 20 (всегда включена; HIS часто 10).
 Влияет на: объём unit-тестов ISR/драйверов, риск дефектов
 в ветвлениях, сложность ревью и сертификации (MISRA/HIS).
 """,
@@ -430,7 +445,7 @@ NLOC ≈ 3 (открывающая с '{'/сигнатурой в учёте liz
 (пустая и //comment не входят в NLOC). Много пустых/комментариев
 раздувает Length при том же NLOC.
 
-Базовый порог: 80 (около p95 эталонного C).
+Базовый порог: 100 (LOC, всегда включена).
 Влияет на: обзорность обработчика/функции драйвера и склонность
 смешивать несколько обязанностей в одной ISR.
 """,
@@ -469,7 +484,7 @@ PARAM = 3.
   int ticks(void)
 PARAM = 0.
 
-Базовый порог: 5 (верхняя граница HIS PARAM).
+Базовый порог: 4 (всегда включена; HIS PARAM часто ≤ 5).
 Влияет на: сложность API драйвера, риск перепутать аргументы
 и желание передать контекст структурой.
 """,
@@ -525,7 +540,7 @@ ND функции a при этом = 1 (только один уровень if
 ND — глубина if/for/while/… в функции. Depth — любые { } по
 файлу. Лишний блок без условия растит Depth, не ND.
 
-Базовый порог: 5 (p95 на эталонных файлах).
+Базовый порог: 4 (DEPTH, всегда включена).
 Влияет на: структурную вложенность модуля драйвера, читаемость
 и нужду в ранних return / выносе функций.
 """,
@@ -551,7 +566,7 @@ ND — глубина if/for/while/… в функции. Depth — любые {
 Ptr Ops растёт на каждое такое вхождение по файлу (не «уникальные»
 указатели, а число операций).
 
-Базовый порог: 100 (мягкий file-level gate, p90–p95).
+Базовый порог: 70 (PTR OPS, всегда включена).
 Влияет на: риск ошибок памяти/алиасинга в register-map коде,
 сложность ревью низкоуровневого C.
 """,
@@ -572,7 +587,7 @@ Ptr Ops растёт на каждое такое вхождение по фай
   #endif                 /* +1 */
 PP = 5 (плюс другие директивы в том же файле).
 
-Базовый порог: 40 (эмпирический p95).
+Базовый порог: 30 (PP DIR, всегда включена).
 Влияет на: вариативность сборки под платы/MCU, скрытые ветки
 компиляции и покрытие конфигураций тестами.
 """,
@@ -660,8 +675,7 @@ CCN += 3 на функцию.
   int uart_write(…) { … }
 Funcs = 3 для этого файла.
 
-Базовый порог: 40 (компромисс «мелкие файлы musl» vs крупные
-модули вроде redis).
+Базовый порог: 20 (FUNCS, всегда включена).
 Влияет на: модульность единицы компиляции, размер ревью и ясность
 ответственности файла (один периферийный модуль).
 """,
@@ -806,6 +820,42 @@ DEFAULT_QUALITY_SCORE: Dict[str, float] = {
 }
 
 
+def metric_is_active(
+    key: str,
+    enabled: Optional[Mapping[str, bool]] = None,
+    his_metrics: bool = False,
+) -> bool:
+    """Whether a metric is shown and scored. Required metrics are always on."""
+    if key in REQUIRED_METRIC_KEYS:
+        return True
+    if key in HIS_METRIC_KEYS and not his_metrics:
+        return False
+    if not enabled:
+        return True
+    return _coerce_bool(enabled.get(key, True), True)
+
+
+def active_metric_map(
+    enabled: Optional[Mapping[str, bool]] = None,
+    his_metrics: bool = False,
+) -> Dict[str, bool]:
+    return {key: metric_is_active(key, enabled, his_metrics) for key in METRIC_ORDER}
+
+
+def disabled_metric_labels(
+    enabled: Optional[Mapping[str, bool]] = None,
+    his_metrics: bool = False,
+) -> list:
+    active = active_metric_map(enabled, his_metrics)
+    return [METRIC_LABELS.get(key, key) for key in METRIC_ORDER if not active[key]]
+
+
+def _enabled_flag(key: str, raw: Any, default: bool = True) -> bool:
+    if key in REQUIRED_METRIC_KEYS:
+        return True
+    return _coerce_bool(raw, default)
+
+
 def soft_pct_key(metric: str) -> str:
     return "%s%s" % (metric, SOFT_PCT_SUFFIX)
 
@@ -877,6 +927,9 @@ def application_dir() -> Path:
 def config_path(explicit: Optional[str] = None) -> Path:
     if explicit:
         return Path(explicit).expanduser().resolve()
+    env = os.environ.get("XLIZARD_CONFIG", "").strip()
+    if env:
+        return Path(env).expanduser().resolve()
     return application_dir() / CONFIG_FILENAME
 
 
@@ -893,6 +946,7 @@ def default_app_config() -> Dict[str, Any]:
         metrics[key] = {
             "limit": int(limit_val) if float(limit_val).is_integer() else float(limit_val),
             "soft_pct": int(soft_val),
+            "enabled": True,
         }
     return {
         "version": CONFIG_VERSION,
@@ -967,11 +1021,12 @@ def _coerce_bool(value: Any, default: bool = False) -> bool:
 
 def _merge_metrics_from_json(
     raw_metrics: Any,
-) -> tuple[Dict[str, float], Dict[str, float]]:
+) -> tuple[Dict[str, float], Dict[str, float], Dict[str, bool]]:
     limits = dict(DEFAULT_THRESHOLDS)
     soft = dict(DEFAULT_SOFT_PCT)
+    enabled = {key: True for key in METRIC_ORDER}
     if not isinstance(raw_metrics, dict):
-        return limits, soft
+        return limits, soft, enabled
     for key, entry in raw_metrics.items():
         canon = normalize_key(str(key))
         if canon not in DEFAULT_THRESHOLDS:
@@ -987,12 +1042,16 @@ def _merge_metrics_from_json(
                     soft[canon] = max(1, min(100, float(entry["soft_pct"])))
                 except (TypeError, ValueError):
                     pass
+            if "enabled" in entry:
+                enabled[canon] = _enabled_flag(canon, entry.get("enabled"), True)
         else:
             try:
                 limits[canon] = float(entry)
             except (TypeError, ValueError):
                 pass
-    return limits, soft
+    for key in REQUIRED_METRIC_KEYS:
+        enabled[key] = True
+    return limits, soft, enabled
 
 
 def _migrate_legacy_files(base_dir: Path) -> Optional[Dict[str, Any]]:
@@ -1011,6 +1070,7 @@ def _migrate_legacy_files(base_dir: Path) -> Optional[Dict[str, Any]]:
                     if float(limits[key]).is_integer()
                     else limits[key],
                     "soft_pct": int(soft[key]),
+                    "enabled": True,
                 }
             changed = True
         except OSError:
@@ -1045,6 +1105,7 @@ def write_app_config(
     theme: Optional[str] = None,
     his_metrics: Optional[bool] = None,
     quality_score: Optional[Mapping[str, float]] = None,
+    metric_enabled: Optional[Mapping[str, bool]] = None,
     config: Optional[Mapping[str, Any]] = None,
 ) -> Path:
     """Write full xlizard.json (limits, soft_pct, theme, HIS, quality weights)."""
@@ -1067,11 +1128,20 @@ def write_app_config(
                 if key in DEFAULT_SOFT_PCT:
                     soft[key] = max(1, min(100, float(value)))
         metrics: Dict[str, Dict[str, float]] = {}
+        enabled_map = {key: True for key in METRIC_ORDER}
+        if metric_enabled:
+            for key, value in metric_enabled.items():
+                if key in METRIC_ORDER:
+                    enabled_map[key] = _enabled_flag(key, value, True)
         for key in METRIC_ORDER:
             limit_val = data[key]
             if isinstance(limit_val, float) and limit_val.is_integer():
                 limit_val = int(limit_val)
-            metrics[key] = {"limit": limit_val, "soft_pct": int(soft[key])}
+            metrics[key] = {
+                "limit": limit_val,
+                "soft_pct": int(soft[key]),
+                "enabled": enabled_map[key],
+            }
         payload["metrics"] = metrics
         if theme is not None:
             payload["theme"] = theme if theme in ("dark", "light") else DEFAULT_THEME
@@ -1087,6 +1157,12 @@ def write_app_config(
     payload["quality_score"] = _normalize_quality_score_section(
         payload.get("quality_score")
     )
+    metrics_block = payload.get("metrics")
+    if isinstance(metrics_block, dict):
+        for key in METRIC_ORDER:
+            entry = metrics_block.get(key)
+            if isinstance(entry, dict):
+                entry["enabled"] = _enabled_flag(key, entry.get("enabled", True), True)
 
     file_path.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
@@ -1136,13 +1212,14 @@ def load_app_config(
                     DEFAULT_HIS_METRICS,
                 )
             }
-            limits, soft = _merge_metrics_from_json(raw.get("metrics"))
+            limits, soft, enabled = _merge_metrics_from_json(raw.get("metrics"))
             for key in METRIC_ORDER:
                 cfg["metrics"][key] = {
                     "limit": int(limits[key])
                     if float(limits[key]).is_integer()
                     else limits[key],
                     "soft_pct": int(soft[key]),
+                    "enabled": enabled[key],
                 }
             cfg["quality_score"] = _normalize_quality_score_section(
                 raw.get("quality_score")
@@ -1153,6 +1230,10 @@ def load_app_config(
     cfg["thresholds"] = limits
     cfg["soft_pcts"] = soft
     cfg["his_metrics"] = bool(cfg["features"].get("his_metrics", False))
+    cfg["metric_enabled"] = {
+        key: _enabled_flag(key, cfg["metrics"][key].get("enabled", True), True)
+        for key in METRIC_ORDER
+    }
     cfg["quality_score"] = _normalize_quality_score_section(cfg.get("quality_score"))
     return cfg
 
@@ -1185,6 +1266,7 @@ def write_thresholds_file(
     theme: Optional[str] = None,
     his_metrics: Optional[bool] = None,
     quality_score: Optional[Mapping[str, float]] = None,
+    metric_enabled: Optional[Mapping[str, bool]] = None,
 ) -> Path:
     """Write settings to xlizard.json (API kept for callers)."""
     return write_app_config(
@@ -1194,6 +1276,7 @@ def write_thresholds_file(
         theme=theme,
         his_metrics=his_metrics,
         quality_score=quality_score,
+        metric_enabled=metric_enabled,
     )
 
 
