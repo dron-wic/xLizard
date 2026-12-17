@@ -25,22 +25,25 @@ def test_cli_help_shows_paths(capsys):
     assert "xlizard.json" in out
 
 
+def _sample_c() -> Path:
+    src = Path(__file__).resolve().parent / "fixtures" / "c"
+    candidates = sorted(src.glob("*.c"))
+    if not candidates:
+        pytest.skip("no C fixtures")
+    return candidates[0]
+
+
 def test_cli_html_report(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     write_app_config(tmp_path / "xlizard.json", his_metrics=False)
-    src = Path(__file__).resolve().parent / "fixtures" / "c"
-    # pick a small known fixture if present, else skip
-    candidates = list(src.glob("*.c"))
-    if not candidates:
-        pytest.skip("no C fixtures")
-    sample = candidates[0]
-    out = tmp_path / "out" / "report.html"
+    sample = _sample_c()
+    out_dir = tmp_path / "out"
     code = run(
         [
             "--input",
             str(sample),
             "--output",
-            str(out),
+            str(out_dir),
             "--threads",
             "1",
             "--config",
@@ -48,11 +51,96 @@ def test_cli_html_report(tmp_path, monkeypatch, capsys):
         ]
     )
     captured = capsys.readouterr()
+    report = out_dir / ("%s.html" % sample.stem)
     assert "Настройки:" in captured.out
     assert "xlizard.json" in captured.out
     assert "Вход (файл/папка):" in captured.out
+    assert "Папка отчёта:" in captured.out
     assert "Выход (отчёт):" in captured.out
+    assert "Формат:             html" in captured.out
     assert code == 0
-    assert out.is_file()
-    text = out.read_text(encoding="utf-8", errors="ignore")
+    assert report.is_file()
+    text = report.read_text(encoding="utf-8", errors="ignore")
     assert "DOCTYPE" in text or "Отчёт" in text
+
+
+def test_cli_default_output_beside_input(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    write_app_config(tmp_path / "xlizard.json", his_metrics=False)
+    sample = tmp_path / "board.c"
+    sample.write_bytes(_sample_c().read_bytes())
+    code = run(
+        [
+            "--input",
+            str(sample),
+            "--threads",
+            "1",
+            "--config",
+            str(tmp_path / "xlizard.json"),
+        ]
+    )
+    assert code == 0
+    assert (tmp_path / "board.html").is_file()
+
+
+def test_cli_default_output_beside_folder(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    write_app_config(tmp_path / "xlizard.json", his_metrics=False)
+    folder = tmp_path / "drivers"
+    folder.mkdir()
+    (folder / "board.c").write_bytes(_sample_c().read_bytes())
+    code = run(
+        [
+            "--input",
+            str(folder),
+            "--threads",
+            "1",
+            "--config",
+            str(tmp_path / "xlizard.json"),
+        ]
+    )
+    assert code == 0
+    assert (tmp_path / "drivers.html").is_file()
+
+
+def test_cli_format_xml(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    write_app_config(tmp_path / "xlizard.json", his_metrics=False)
+    sample = tmp_path / "board.c"
+    sample.write_bytes(_sample_c().read_bytes())
+    out_dir = tmp_path / "xmlout"
+    code = run(
+        [
+            "--input",
+            str(sample),
+            "--output",
+            str(out_dir),
+            "--format",
+            "xml",
+            "--threads",
+            "1",
+            "--config",
+            str(tmp_path / "xlizard.json"),
+        ]
+    )
+    report = out_dir / "board.xml"
+    assert code == 0
+    assert report.is_file()
+    assert "Формат:             xml" in capsys.readouterr().out
+
+
+def test_cli_rejects_output_file(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    write_app_config(tmp_path / "xlizard.json", his_metrics=False)
+    code = run(
+        [
+            "--input",
+            str(_sample_c()),
+            "--output",
+            str(tmp_path / "report.html"),
+            "--config",
+            str(tmp_path / "xlizard.json"),
+        ]
+    )
+    assert code == 2
+    assert "папк" in capsys.readouterr().err.lower()

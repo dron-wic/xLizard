@@ -495,7 +495,7 @@ class XLizardApp:
         out_controls.pack(fill="x", padx=10, pady=4)
         ttk.Label(out_controls, text="Отчёт", style="Card.TLabel", width=8).pack(side="left")
         ttk.Entry(out_controls, textvariable=self.output_var).pack(side="left", fill="x", expand=True, padx=(4, 4))
-        ttk.Button(out_controls, text="Как…", command=self._pick_output).pack(side="left")
+        ttk.Button(out_controls, text="Куда сохранить…", command=self._pick_output).pack(side="left")
 
         opts = ttk.Frame(card, style="Card.TFrame")
         opts.pack(fill="x", padx=10, pady=(4, 8))
@@ -507,7 +507,6 @@ class XLizardApp:
             variable=self.open_browser_var,
             style="Card.TCheckbutton",
         ).pack(side="left")
-        ttk.Button(opts, text="xlizard.json", command=self._open_thresholds_file).pack(side="right")
         ttk.Button(opts, text="Пороги", command=self._show_thresholds_dialog).pack(
             side="right", padx=(0, 6)
         )
@@ -688,33 +687,17 @@ class XLizardApp:
             except Exception:
                 pass
 
-    def _reload_thresholds(self):
-        cfg = load_app_config(create_if_missing=True)
-        self.thresholds = dict(cfg["thresholds"])
-        self.soft_pcts = dict(cfg["soft_pcts"])
-        self.his_metrics = bool(cfg.get("his_metrics", DEFAULT_HIS_METRICS))
-        self.his_metrics_var.set(self.his_metrics)
-        self.quality_weights = dict(cfg.get("quality_score") or DEFAULT_QUALITY_SCORE)
-        self.metric_enabled = dict(cfg.get("metric_enabled") or {})
+    def _apply_factory_defaults(self):
+        """Fill the thresholds dialog with built-in defaults. Does not write the file."""
         for key in METRIC_ORDER:
-            self.threshold_vars[key].set(
-                int(self.thresholds.get(key, DEFAULT_THRESHOLDS[key]))
-            )
-            self.soft_pct_vars[key].set(
-                int(self.soft_pcts.get(key, DEFAULT_SOFT_PCT[key]))
-            )
+            self.threshold_vars[key].set(int(DEFAULT_THRESHOLDS[key]))
+            self.soft_pct_vars[key].set(int(DEFAULT_SOFT_PCT[key]))
             if key in self.metric_enabled_vars:
-                self.metric_enabled_vars[key].set(bool(self.metric_enabled.get(key, True)))
+                self.metric_enabled_vars[key].set(True)
+        self.his_metrics_var.set(bool(DEFAULT_HIS_METRICS))
         for key in QUALITY_WEIGHT_ORDER:
-            self.quality_weight_vars[key].set(
-                int(
-                    self.quality_weights.get(
-                        key, DEFAULT_QUALITY_WEIGHTS.get(key, DEFAULT_QUALITY_SCORE[key])
-                    )
-                )
-            )
+            self.quality_weight_vars[key].set(int(DEFAULT_QUALITY_SCORE[key]))
         self._sync_his_spinbox_state()
-        self._log("Настройки перечитаны из %s\n" % self.config_file)
 
     def _current_thresholds(self) -> dict:
         values = dict(DEFAULT_THRESHOLDS)
@@ -875,23 +858,6 @@ class XLizardApp:
             args=(target, output),
             daemon=True,
         ).start()
-
-    def _open_thresholds_file(self):
-        path = Path(self.config_file)
-        if not path.is_file():
-            write_app_config(
-                path,
-                thresholds=self._current_thresholds(),
-                soft_pcts=self._current_soft_pcts(),
-                theme=self.theme_name,
-                his_metrics=bool(self.his_metrics_var.get()),
-                quality_score=self._current_quality_weights(),
-                metric_enabled=self._current_metric_enabled(),
-            )
-        try:
-            os.startfile(str(path))
-        except OSError:
-            messagebox.showinfo(APP_TITLE, "Файл настроек:\n%s" % path)
 
     def _show_thresholds_dialog(self):
         if self._thresholds_win is not None and self._thresholds_win.winfo_exists():
@@ -1065,18 +1031,15 @@ class XLizardApp:
             self._log("Настройки сохранены в %s\n" % self.config_file)
             win.destroy()
 
-        def reload_into_dialog():
-            self._reload_thresholds()
+        def apply_defaults():
+            self._apply_factory_defaults()
             _refresh_formula()
 
         btns = ttk.Frame(outer)
         btns.pack(fill="x", pady=(10, 0))
         ttk.Button(btns, text="Закрыть", command=win.destroy).pack(side="right")
         ttk.Button(btns, text="Сохранить", command=save_and_close).pack(side="right", padx=(0, 6))
-        ttk.Button(btns, text="Перечитать", command=reload_into_dialog).pack(side="right", padx=(0, 6))
-        ttk.Button(btns, text="Открыть файл", command=self._open_thresholds_file).pack(
-            side="left"
-        )
+        ttk.Button(btns, text="По умолчанию", command=apply_defaults).pack(side="left")
 
         win.minsize(660, 680)
         win.geometry(

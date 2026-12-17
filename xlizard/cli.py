@@ -34,9 +34,9 @@ def _build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Примеры:\n"
-            "  %(prog)s --input \"D:\\src\\project\" --output \"D:\\out\\report.html\"\n"
-            "  %(prog)s -i board.c -o report.html --threads 4\n"
-            "  %(prog)s -i .\\drivers -o .\\report.xml --format xml\n"
+            "  %(prog)s --input \"D:\\src\\board.c\"\n"
+            "  %(prog)s -i \"D:\\src\\drivers\" -o \"D:\\out\" --format xml\n"
+            "  %(prog)s -i board.c --threads 4\n"
             "\n"
             "Файл настроек по умолчанию:\n"
             "  <папка_exe>\\xlizard.json\n"
@@ -54,18 +54,21 @@ def _build_parser() -> argparse.ArgumentParser:
         "--output",
         "-o",
         dest="output_path",
-        required=True,
-        metavar="ПУТЬ",
-        help="Путь для сохранения результата (HTML или XML)",
+        default=None,
+        metavar="ПАПКА",
+        help=(
+            "Папка для сохранения отчёта "
+            "(по умолчанию — рядом с входным файлом или папкой)"
+        ),
     )
     parser.add_argument(
         "--format",
         "-f",
         dest="report_format",
         choices=("html", "xml"),
-        default=None,
+        default="html",
         metavar="ФОРМАТ",
-        help="Формат отчёта: html или xml (по умолчанию — по расширению --output, иначе html)",
+        help="Формат отчёта: html или xml (по умолчанию html)",
     )
     parser.add_argument(
         "--threads",
@@ -98,16 +101,37 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _resolve_format(output_path: Path, explicit: str | None) -> str:
-    if explicit:
-        return explicit
-    suffix = output_path.suffix.lower()
-    if suffix == ".xml":
-        return "xml"
-    return "html"
+_REPORT_SUFFIXES = (".html", ".htm", ".xml")
 
 
-def _validate_paths(input_path: Path, output_path: Path) -> None:
+def _report_stem(input_path: Path) -> str:
+    if input_path.is_dir():
+        return input_path.name or "xlizard_report"
+    return input_path.stem or "xlizard_report"
+
+
+def _output_directory(raw: str | None) -> Path | None:
+    """Return the report folder, or None to use the default next to the input."""
+    if not raw:
+        return None
+    path = Path(raw).expanduser().resolve()
+    if path.suffix.lower() in _REPORT_SUFFIXES:
+        raise ValueError(
+            "--output должен быть папкой, а не файлом отчёта. "
+            "Формат задаётся параметром --format (html или xml)."
+        )
+    if path.exists() and not path.is_dir():
+        raise ValueError("--output должен быть папкой: %s" % path)
+    return path
+
+
+def _report_path(input_path: Path, output_dir: Path | None, report_format: str) -> Path:
+    folder = output_dir if output_dir is not None else input_path.parent
+    ext = ".xml" if report_format == "xml" else ".html"
+    return folder / ("%s%s" % (_report_stem(input_path), ext))
+
+
+def _validate_paths(input_path: Path, output_dir: Path) -> None:
     if not input_path.exists():
         raise FileNotFoundError("Входной путь не найден: %s" % input_path)
     if input_path.is_file() and input_path.suffix.lower() not in SUPPORTED_EXTS:
@@ -116,9 +140,7 @@ def _validate_paths(input_path: Path, output_path: Path) -> None:
             % (input_path.suffix, ", ".join(SUPPORTED_EXTS)),
             file=sys.stderr,
         )
-    out_dir = output_path.parent
-    if str(out_dir) not in ("", "."):
-        out_dir.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(parents=True, exist_ok=True)
 
 
 def _build_xlizard_argv(
@@ -182,12 +204,13 @@ def run(argv: list[str] | None = None) -> int:
         pkg_version = "?"
 
     input_path = Path(args.input_path).expanduser().resolve()
-    output_path = Path(args.output_path).expanduser().resolve()
-    report_format = _resolve_format(output_path, args.report_format)
-    if report_format == "html" and output_path.suffix.lower() not in (".html", ".htm"):
-        output_path = output_path.with_suffix(".html")
-    elif report_format == "xml" and output_path.suffix.lower() != ".xml":
-        output_path = output_path.with_suffix(".xml")
+    report_format = args.report_format or "html"
+    try:
+        output_dir = _output_directory(args.output_path)
+    except ValueError as exc:
+        print("Ошибка: %s" % exc, file=sys.stderr)
+        return 2
+    output_path = _report_path(input_path, output_dir, report_format)
 
     cfg_file = config_path(args.config_file)
 
@@ -195,13 +218,14 @@ def run(argv: list[str] | None = None) -> int:
     print("Исполняемый каталог: %s" % application_dir())
     print("Настройки:          %s" % cfg_file)
     print("Вход (файл/папка):  %s" % input_path)
+    print("Папка отчёта:       %s" % output_path.parent)
     print("Выход (отчёт):      %s" % output_path)
     print("Формат:             %s" % report_format)
     print("Потоки:             %s" % max(1, int(args.threads)))
     print("")
 
     try:
-        _validate_paths(input_path, output_path)
+        _validate_paths(input_path, output_path.parent)
     except (OSError, FileNotFoundError) as exc:
         print("Ошибка: %s" % exc, file=sys.stderr)
         return 2

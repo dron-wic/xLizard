@@ -1,6 +1,6 @@
 # xLizard - Extended Metric Analyzer
 
-![Version](https://img.shields.io/badge/version-1.1.12-blue.svg)
+![Version](https://img.shields.io/badge/version-1.1.13-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-red.svg)
 ![Platform](https://img.shields.io/badge/platform-Windows-lightgrey.svg)
 ![Python](https://img.shields.io/badge/python-3.8%2B-green.svg)
@@ -153,7 +153,7 @@ statements, exits, goto, fan-in/out (`-Eio`), pathcount, returncount, duplicates
 
 Всегда включены и не отключаются: CCN (20), CogC (25), LOC (100), Tokens (500), PARAM (4), Depth (4), PP (30), Ptr Ops (70), Funcs (20).
 
-Редактирование: окно **«Пороги»**, кнопка **xlizard.json**, или вручную. При первом запуске без JSON возможна миграция со старых `thresholds.txt` / `ui_theme.txt`.
+Редактирование: окно **«Пороги»** (кнопка **По умолчанию** возвращает встроенные значения; запись — по **Сохранить**). При первом запуске без JSON возможна миграция со старых `thresholds.txt` / `ui_theme.txt`.
 
 Значение метрики **выше** `limit` считается превышением (`comment_percentage: 0` отключает эту проверку; у GOTO лимит `0` — любое `goto` = превышение).
 
@@ -200,7 +200,7 @@ python -m xlizard.gui
 
 Укажите файл/папку → **«Анализировать»** → откроется HTML-отчёт.
 
-Кнопки: **«Пороги»** (лимиты, soft %, HIS), **«О метриках»** (справка), **xlizard.json**. Окна «Пороги» и «О метриках» немодальные. Журнал можно скопировать кнопкой **Копировать** или Ctrl+C.
+Кнопки: **«Пороги»** (лимиты, soft %, HIS, **По умолчанию**), **«О метриках»** (справка), **«Куда сохранить…»** (файл HTML-отчёта). Окна «Пороги» и «О метриках» немодальные. Журнал можно скопировать кнопкой **Копировать** или Ctrl+C.
 
 ### Портативный .exe (Windows 10/11, без Python)
 
@@ -214,27 +214,27 @@ build_exe.bat
 
 ### Консоль (рекомендуемый CLI)
 
-Параметры задают вход (файл/папка) и путь сохранения отчёта. `xlizard.json` — **рядом с исполняемым файлом** (или `--config`).
+Параметры задают вход (файл/папка) и папку сохранения отчёта. Имя файла — имя входа, тип — только `--format` (по умолчанию html). Без `--output` отчёт кладётся рядом с входом: для файла `D:\src\board.c` это `D:\src\board.html`, для папки `D:\src\drivers` — `D:\src\drivers.html`. `xlizard.json` — **рядом с исполняемым файлом** (или `--config`).
 
 ```bat
 xLizard-cli.exe --help
-xLizard-cli.exe --input "D:\src\project" --output "D:\out\report.html"
-xLizard-cli.exe -i board.c -o report.html --threads 4
-xLizard-cli.exe -i .\drivers -o .\report.xml --format xml
+xLizard-cli.exe --input "D:\src\board.c"
+xLizard-cli.exe -i "D:\src\drivers" -o "D:\out" --format xml
+xLizard-cli.exe -i board.c --threads 4
 ```
 
 Из исходников / pip:
 
 ```bash
-xlizard-cli --input <path> --output <report.html>
-python -m xlizard.cli -i <path> -o <report.html>
+xlizard-cli --input <path>
+python -m xlizard.cli -i <path> -o <папка> --format html
 ```
 
 | Параметр | Смысл |
 |----------|--------|
 | `-i` / `--input` | Файл или папка с исходниками |
-| `-o` / `--output` | Путь сохранения отчёта |
-| `-f` / `--format` | `html` или `xml` (по умолчанию по расширению `-o`) |
+| `-o` / `--output` | Папка сохранения отчёта (по умолчанию — рядом с входом) |
+| `-f` / `--format` | `html` или `xml` (по умолчанию `html`) |
 | `-t` / `--threads` | Число потоков |
 | `-c` / `--config` | Путь к `xlizard.json` (иначе рядом с exe) |
 | `--open` | Открыть HTML в браузере после успеха |
