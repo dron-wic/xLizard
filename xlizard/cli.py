@@ -9,6 +9,7 @@ import argparse
 import os
 import sys
 import traceback
+from datetime import datetime
 from pathlib import Path
 
 from xlizard.thresholds import (
@@ -58,7 +59,8 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="ПАПКА",
         help=(
             "Папка для сохранения отчёта "
-            "(по умолчанию — рядом с входным файлом или папкой)"
+            "(по умолчанию — рядом с входным файлом или папкой). "
+            "Имя файла: имя входа и дата-время создания"
         ),
     )
     parser.add_argument(
@@ -125,10 +127,15 @@ def _output_directory(raw: str | None) -> Path | None:
     return path
 
 
+def _report_stamp(now: datetime | None = None) -> str:
+    return (now or datetime.now()).strftime("%Y%m%d_%H%M%S")
+
+
 def _report_path(input_path: Path, output_dir: Path | None, report_format: str) -> Path:
     folder = output_dir if output_dir is not None else input_path.parent
     ext = ".xml" if report_format == "xml" else ".html"
-    return folder / ("%s%s" % (_report_stem(input_path), ext))
+    name = "%s_%s%s" % (_report_stem(input_path), _report_stamp(), ext)
+    return folder / name
 
 
 def _validate_paths(input_path: Path, output_dir: Path) -> None:

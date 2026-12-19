@@ -1,6 +1,6 @@
 # xLizard - Extended Metric Analyzer
 
-![Version](https://img.shields.io/badge/version-1.1.13-blue.svg)
+![Version](https://img.shields.io/badge/version-1.1.14-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-red.svg)
 ![Platform](https://img.shields.io/badge/platform-Windows-lightgrey.svg)
 ![Python](https://img.shields.io/badge/python-3.8%2B-green.svg)
@@ -214,7 +214,7 @@ build_exe.bat
 
 ### Консоль (рекомендуемый CLI)
 
-Параметры задают вход (файл/папка) и папку сохранения отчёта. Имя файла — имя входа, тип — только `--format` (по умолчанию html). Без `--output` отчёт кладётся рядом с входом: для файла `D:\src\board.c` это `D:\src\board.html`, для папки `D:\src\drivers` — `D:\src\drivers.html`. `xlizard.json` — **рядом с исполняемым файлом** (или `--config`).
+Параметры задают вход (файл/папка) и папку сохранения отчёта. Имя файла — имя входа плюс дата и время создания (`ГГГГММДД_ЧЧММСС`), тип — только `--format` (по умолчанию html). Без `--output` отчёт кладётся рядом с входом: для файла `D:\src\board.c` это `D:\src\board_20261219_204500.html`, для папки `D:\src\drivers` — `D:\src\drivers_20261219_204500.html`. `xlizard.json` — **рядом с исполняемым файлом** (или `--config`).
 
 ```bat
 xLizard-cli.exe --help
@@ -238,6 +238,20 @@ python -m xlizard.cli -i <path> -o <папка> --format html
 | `-t` / `--threads` | Число потоков |
 | `-c` / `--config` | Путь к `xlizard.json` (иначе рядом с exe) |
 | `--open` | Открыть HTML в браузере после успеха |
+
+#### Пути: относительные и абсолютные
+
+CLI принимает и относительные, и абсолютные пути. `--input`, `--output` и `--config` приводятся к абсолютному виду относительно текущей рабочей папки процесса.
+
+Из IAR надёжнее абсолютные пути: рабочая папка шага сборки не всегда совпадает с папкой исходников. Путь к `xLizard-cli.exe` тоже лучше писать полностью. `xlizard.json` ищется рядом с этим exe, а не рядом с проектом IAR.
+
+Пример для post-build:
+
+```bat
+"C:\Tools\xLizard\xLizard-cli.exe" --input "$PROJ_DIR$\src" --output "$PROJ_DIR$\xlizard"
+```
+
+`$PROJ_DIR$` IAR подставляет как абсолютный путь к папке проекта. Относительный вызов `-i src -o xlizard` сработает, если IAR запускает команду из нужной папки.
 
 ### Расширенный CLI (lizard-совместимый)
 

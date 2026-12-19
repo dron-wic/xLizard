@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import re
 from pathlib import Path
 
 import pytest
@@ -33,6 +34,13 @@ def _sample_c() -> Path:
     return candidates[0]
 
 
+def _stamped_report(folder: Path, stem: str, ext: str) -> Path:
+    pattern = re.compile(r"^%s_\d{8}_\d{6}\.%s$" % (re.escape(stem), re.escape(ext)))
+    matches = [path for path in folder.iterdir() if pattern.match(path.name)]
+    assert len(matches) == 1, [path.name for path in folder.iterdir()]
+    return matches[0]
+
+
 def test_cli_html_report(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     write_app_config(tmp_path / "xlizard.json", his_metrics=False)
@@ -51,7 +59,7 @@ def test_cli_html_report(tmp_path, monkeypatch, capsys):
         ]
     )
     captured = capsys.readouterr()
-    report = out_dir / ("%s.html" % sample.stem)
+    report = _stamped_report(out_dir, sample.stem, "html")
     assert "Настройки:" in captured.out
     assert "xlizard.json" in captured.out
     assert "Вход (файл/папка):" in captured.out
@@ -80,7 +88,7 @@ def test_cli_default_output_beside_input(tmp_path, monkeypatch, capsys):
         ]
     )
     assert code == 0
-    assert (tmp_path / "board.html").is_file()
+    _stamped_report(tmp_path, "board", "html")
 
 
 def test_cli_default_output_beside_folder(tmp_path, monkeypatch, capsys):
@@ -100,7 +108,7 @@ def test_cli_default_output_beside_folder(tmp_path, monkeypatch, capsys):
         ]
     )
     assert code == 0
-    assert (tmp_path / "drivers.html").is_file()
+    _stamped_report(tmp_path, "drivers", "html")
 
 
 def test_cli_format_xml(tmp_path, monkeypatch, capsys):
@@ -123,7 +131,7 @@ def test_cli_format_xml(tmp_path, monkeypatch, capsys):
             str(tmp_path / "xlizard.json"),
         ]
     )
-    report = out_dir / "board.xml"
+    report = _stamped_report(out_dir, "board", "xml")
     assert code == 0
     assert report.is_file()
     assert "Формат:             xml" in capsys.readouterr().out
